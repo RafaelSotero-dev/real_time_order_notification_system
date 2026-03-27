@@ -1,0 +1,17 @@
+{
+  "name": "ingress",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "types": "./index.d.ts",
+  "dependencies": {
+    "@aws-sdk/client-dynamodb": "^3.1017.0",
+    "aws-sdk": "^2.1693.0"
+  }
+}
