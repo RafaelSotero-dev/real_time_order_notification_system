@@ -41,6 +41,9 @@ export const handler = async (
         headers: {
           "Content-Type": "application/json",
           "Access-Control-Allow-Origin": "*",
+          "Access-Control-Allow-Headers": "Content-Type",
+          "Access-Control-Allow-Method":
+            "POST, GET, PUT, PATH, DELETE, OPTIONS",
         },
         body: JSON.stringify({
           message: "Malformed request",
@@ -48,14 +51,17 @@ export const handler = async (
       };
     }
 
-    const parsedBody: { ordered: true } = JSON.parse(body);
+    const parsedBody: { ordered: boolean; userId: number } = JSON.parse(body);
 
-    if (!parsedBody.ordered) {
+    if (!parsedBody.ordered && !parsedBody.userId) {
       return {
         statusCode: 500,
         headers: {
           "Content-Type": "application/json",
           "Access-Control-Allow-Origin": "*",
+          "Access-Control-Allow-Headers": "Content-Type",
+          "Access-Control-Allow-Method":
+            "POST, GET, PUT, PATH, DELETE, OPTIONS",
         },
         body: JSON.stringify({
           message: "Malformed request.",
@@ -64,7 +70,7 @@ export const handler = async (
     }
 
     const orderId = randomUUID();
-    console.log(orderId);
+    console.log(orderId, parsedBody.userId);
 
     const now = new Date().toLocaleString("pt-br", {
       day: "2-digit",
@@ -82,8 +88,14 @@ export const handler = async (
         orderId: {
           S: orderId,
         },
+        userId: {
+          S: String(parsedBody.userId),
+        },
         status: {
           S: "CREATED",
+        },
+        updatedAt: {
+          S: now,
         },
         createdAt: {
           S: now,
@@ -91,9 +103,7 @@ export const handler = async (
       },
     });
 
-    const response = await inputCommand.promise();
-
-    console.log(response.$response);
+    await inputCommand.promise();
 
     const eventBus = eventBridge.putEvents({
       Entries: [
@@ -103,6 +113,7 @@ export const handler = async (
           Detail: JSON.stringify({
             eventVersion: "1.1",
             orderId,
+            userId: parsedBody.userId,
             createdAt: now,
           }),
           EventBusName: "order-bus",
@@ -117,6 +128,8 @@ export const handler = async (
       headers: {
         "Content-Type": "application/json",
         "Access-Control-Allow-Origin": "*",
+        "Access-Control-Allow-Headers": "Content-Type",
+        "Access-Control-Allow-Method": "POST, GET, PUT, PATH, DELETE, OPTIONS",
       },
       body: JSON.stringify({
         message: orderId,
@@ -129,6 +142,8 @@ export const handler = async (
       headers: {
         "Content-Type": "application/json",
         "Access-Control-Allow-Origin": "*",
+        "Access-Control-Allow-Headers": "Content-Type",
+        "Access-Control-Allow-Method": "POST, GET, PUT, PATH, DELETE, OPTIONS",
       },
       body: JSON.stringify({
         message: "There was an error. Please try again later.",

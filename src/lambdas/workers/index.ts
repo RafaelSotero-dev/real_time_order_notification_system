@@ -1,16 +1,29 @@
 import { SQSEvent, Context } from "aws-lambda";
-import { DynamoDB } from "aws-sdk";
+import { DynamoDB, EventBridge } from "aws-sdk";
 import { ConditionalCheckFailedException } from "@aws-sdk/client-dynamodb";
 
-export const isLocal = process.env.LOCALSTACK === "true";
+const isLocal = process.env.LOCALSTACK === "true";
 
 type OrderCreatedDetail = {
   eventVersion: string;
   orderId: string;
+  userId: string;
   createdAt: string;
 };
 
 const client = new DynamoDB({
+  region: "us-east-1",
+  ...(isLocal && {
+    accountId: "000000000000",
+    endpoint: "http://host.docker.internal:4566",
+    credentials: {
+      accessKeyId: "test",
+      secretAccessKey: "test",
+    },
+  }),
+});
+
+const eventBridge = new EventBridge({
   region: "us-east-1",
   ...(isLocal && {
     accountId: "000000000000",
@@ -45,6 +58,16 @@ export const handler = async (event: SQSEvent, ctx: Context) => {
         orderId: detail.orderId,
       });
 
+      let now = new Date().toLocaleString("pt-br", {
+        day: "2-digit",
+        month: "2-digit",
+        year: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+        second: "2-digit",
+        hourCycle: "h24",
+      });
+
       const updatedToProcessing = client.updateItem({
         TableName: "orders",
         Key: {
@@ -55,11 +78,12 @@ export const handler = async (event: SQSEvent, ctx: Context) => {
             S: detail.createdAt,
           },
         },
-        UpdateExpression: "SET #status = :status",
+        UpdateExpression: "SET #status = :status, #updatedAt = :updatedAt",
         ConditionExpression:
           "attribute_not_exists(#status) OR #status = :expectedStatus",
         ExpressionAttributeNames: {
           "#status": "status",
+          "#updatedAt": "updatedAt",
         },
         ExpressionAttributeValues: {
           ":status": {
@@ -68,14 +92,54 @@ export const handler = async (event: SQSEvent, ctx: Context) => {
           ":expectedStatus": {
             S: "CREATED",
           },
+          ":updatedAt": {
+            S: now,
+          },
         },
       });
 
-      const response = await updatedToProcessing.promise();
+      await updatedToProcessing.promise();
 
-      console.log(response.$response);
+      now = new Date().toLocaleString("pt-br", {
+        day: "2-digit",
+        month: "2-digit",
+        year: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+        second: "2-digit",
+        hourCycle: "h24",
+      });
+
+      const eventProcessing = eventBridge.putEvents({
+        Entries: [
+          {
+            EventBusName: "notification-bus",
+            Source: "notification.service",
+            DetailType: "Notification",
+            Detail: JSON.stringify({
+              eventVersion: detail.eventVersion,
+              orderId: detail.orderId,
+              userId: detail.userId,
+              status: "PROCESSING",
+              createdAt: now,
+            }),
+          },
+        ],
+      });
+
+      await eventProcessing.send();
 
       await processOrder(detail.orderId);
+
+      now = new Date().toLocaleString("pt-br", {
+        day: "2-digit",
+        month: "2-digit",
+        year: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+        second: "2-digit",
+        hourCycle: "h24",
+      });
 
       const updatedToDone = client.updateItem({
         TableName: "orders",
@@ -87,10 +151,11 @@ export const handler = async (event: SQSEvent, ctx: Context) => {
             S: detail.createdAt,
           },
         },
-        UpdateExpression: "SET #status = :status",
+        UpdateExpression: "SET #status = :status, #updatedAt = :updatedAt",
         ConditionExpression: "#status = :expectedStatus",
         ExpressionAttributeNames: {
           "#status": "status",
+          "#updatedAt": "updatedAt",
         },
         ExpressionAttributeValues: {
           ":status": {
@@ -99,12 +164,34 @@ export const handler = async (event: SQSEvent, ctx: Context) => {
           ":expectedStatus": {
             S: "PROCESSING",
           },
+          ":updatedAt": {
+            S: now,
+          },
         },
       });
 
       console.log("Atualizando para DONE com status esperado PROCESSING");
 
       await updatedToDone.promise();
+
+      const eventDone = eventBridge.putEvents({
+        Entries: [
+          {
+            EventBusName: "notification-bus",
+            Source: "notification.service",
+            DetailType: "Notification",
+            Detail: JSON.stringify({
+              eventVersion: detail.eventVersion,
+              orderId: detail.orderId,
+              userId: detail.userId,
+              status: "DONE",
+              createdAt: now,
+            }),
+          },
+        ],
+      });
+
+      await eventDone.send();
 
       console.log("Order completed successfully.");
     } catch (error: unknown) {

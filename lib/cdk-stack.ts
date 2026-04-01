@@ -5,12 +5,17 @@ import * as SQS from "aws-cdk-lib/aws-sqs";
 import * as Event from "aws-cdk-lib/aws-events";
 import * as Target from "aws-cdk-lib/aws-events-targets";
 import * as LambdaEventSources from "aws-cdk-lib/aws-lambda-event-sources";
+import * as SNS from "aws-cdk-lib/aws-sns";
+import * as SUBSCRIPTION from "aws-cdk-lib/aws-sns-subscriptions";
 import * as cdk from "aws-cdk-lib/core";
 import { Construct } from "constructs";
+
+const isLocal = process.env.ISLOCAL === "1";
 
 export class CdkStack extends cdk.Stack {
   private ingressLambdaPatch = "src/lambdas/ingress";
   private workerLambdaPatch = "src/lambdas/workers";
+  private notificationLambdaPatch = "src/lambdas/notification";
 
   constructor(scope: Construct, id: string, props?: cdk.StackProps) {
     super(scope, id, props);
@@ -20,6 +25,11 @@ export class CdkStack extends cdk.Stack {
       deployOptions: {
         stageName: "dev",
       },
+      defaultCorsPreflightOptions: {
+        allowOrigins: ["*"],
+        allowMethods: Apigateway.Cors.ALL_METHODS,
+        allowHeaders: ["Content-Type"],
+      },
     });
 
     const ingressLambda = new Lambda.Function(this, "app-lambda", {
@@ -28,7 +38,9 @@ export class CdkStack extends cdk.Stack {
       handler: "index.handler",
       code: Lambda.Code.fromAsset(this.ingressLambdaPatch),
       environment: {
-        LOCALSTACK: "true",
+        ...(isLocal && {
+          LOCALSTACK: "true",
+        }),
       },
     });
 
@@ -88,7 +100,9 @@ export class CdkStack extends cdk.Stack {
       handler: "index.handler",
       code: Lambda.Code.fromAsset(this.workerLambdaPatch),
       environment: {
-        LOCALSTACK: "true",
+        ...(isLocal && {
+          LOCALSTACK: "true",
+        }),
       },
     });
 
@@ -101,5 +115,63 @@ export class CdkStack extends cdk.Stack {
     );
 
     dynamoTable.grantReadWriteData(workerLambda);
+
+    const snsTopicNotification = new SNS.Topic(
+      this,
+      "app-sns-topic-notification",
+      {
+        topicName: "notification-topic",
+      },
+    );
+
+    snsTopicNotification.addSubscription(
+      new SUBSCRIPTION.UrlSubscription(
+        "http://host.docker.internal:3000/webhook",
+      ),
+    );
+
+    const notificationLambda = new Lambda.Function(
+      this,
+      "app-lambda-notification",
+      {
+        functionName: "notification-lambda",
+        runtime: Lambda.Runtime.NODEJS_22_X,
+        handler: "index.handler",
+        code: Lambda.Code.fromAsset(this.notificationLambdaPatch),
+        environment: {
+          ...(isLocal && {
+            LOCALSTACK: "true",
+          }),
+          TOPIC_ARN: snsTopicNotification.topicArn,
+        },
+      },
+    );
+
+    snsTopicNotification.grantPublish(notificationLambda);
+
+    const eventBusNotification = new Event.EventBus(
+      this,
+      "app-eventbus-notification",
+      {
+        eventBusName: "notification-bus",
+      },
+    );
+
+    eventBusNotification.grantPutEventsTo(workerLambda);
+
+    const ruleNotification = new Event.Rule(
+      this,
+      "app-eventbridge-rule-notification",
+      {
+        ruleName: "notification-ruler",
+        eventPattern: {
+          source: ["notification.service"],
+          detailType: ["Notification"],
+        },
+        eventBus: eventBusNotification,
+      },
+    );
+
+    ruleNotification.addTarget(new Target.LambdaFunction(notificationLambda));
   }
 }
