@@ -12,12 +12,16 @@ import { Construct } from "constructs";
 
 const isLocal = process.env.ISLOCAL === "1";
 
+interface CdkStackProps extends cdk.StackProps {
+  loadBalancerDnsName: string;
+}
+
 export class CdkStack extends cdk.Stack {
   private ingressLambdaPatch = "src/lambdas/ingress";
   private workerLambdaPatch = "src/lambdas/workers";
   private notificationLambdaPatch = "src/lambdas/notification";
 
-  constructor(scope: Construct, id: string, props?: cdk.StackProps) {
+  constructor(scope: Construct, id: string, props?: CdkStackProps) {
     super(scope, id, props);
 
     const api = new Apigateway.RestApi(this, "app-apigateway", {
@@ -128,6 +132,10 @@ export class CdkStack extends cdk.Stack {
       new SUBSCRIPTION.UrlSubscription(
         "http://host.docker.internal:3000/webhook",
       ),
+    );
+
+    snsTopicNotification.addSubscription(
+      new SUBSCRIPTION.UrlSubscription(props?.loadBalancerDnsName ?? ""),
     );
 
     const notificationLambda = new Lambda.Function(

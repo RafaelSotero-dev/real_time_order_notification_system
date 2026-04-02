@@ -1,3 +1,6 @@
 ## 1 = localstack
 ## 0 = aws
 ISLOCAL=1 
+
+## Para configuração do Cors Origin
+FRONTENDURL=""
