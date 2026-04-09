@@ -12,3 +12,6 @@ The `cdk.json` file tells the CDK Toolkit how to execute your app.
 * `npx cdk deploy`  deploy this stack to your default AWS account/region
 * `npx cdk diff`    compare deployed stack with current state
 * `npx cdk synth`   emits the synthesized CloudFormation template
+
+## Localstack Inicial Command
+ ```EXTRA_CORS_ALLOWED_ORIGINS=http://localhost:5500 EC2_VM_MANAGER=docker EC2_DOCKER_INIT=1 DEBUG=1 localstack start```

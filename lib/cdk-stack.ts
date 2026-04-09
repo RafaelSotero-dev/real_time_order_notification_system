@@ -10,10 +10,10 @@ import * as SUBSCRIPTION from "aws-cdk-lib/aws-sns-subscriptions";
 import * as cdk from "aws-cdk-lib/core";
 import { Construct } from "constructs";
 
-const isLocal = process.env.ISLOCAL === "1";
-
 interface CdkStackProps extends cdk.StackProps {
   loadBalancerDnsName: string;
+  isLocal: boolean;
+  snsTopic: SNS.Topic
 }
 
 export class CdkStack extends cdk.Stack {
@@ -42,7 +42,7 @@ export class CdkStack extends cdk.Stack {
       handler: "index.handler",
       code: Lambda.Code.fromAsset(this.ingressLambdaPatch),
       environment: {
-        ...(isLocal && {
+        ...(props?.isLocal && {
           LOCALSTACK: "true",
         }),
       },
@@ -104,7 +104,7 @@ export class CdkStack extends cdk.Stack {
       handler: "index.handler",
       code: Lambda.Code.fromAsset(this.workerLambdaPatch),
       environment: {
-        ...(isLocal && {
+        ...(props?.isLocal && {
           LOCALSTACK: "true",
         }),
       },
@@ -120,24 +120,26 @@ export class CdkStack extends cdk.Stack {
 
     dynamoTable.grantReadWriteData(workerLambda);
 
-    const snsTopicNotification = new SNS.Topic(
-      this,
-      "app-sns-topic-notification",
-      {
-        topicName: "notification-topic",
-      },
-    );
+    const webhookUrl = cdk.Fn.join("", [
+      "http://",
+      props?.loadBalancerDnsName || "host.docker.internal:3000",
+      ":4566/webhook",
+    ]);
 
-    snsTopicNotification.addSubscription(
+    console.log("webhookUrl:", webhookUrl);
+
+    props!.snsTopic.addSubscription(
       new SUBSCRIPTION.UrlSubscription(
         "http://host.docker.internal:3000/webhook",
       ),
     );
 
-    snsTopicNotification.addSubscription(
-      new SUBSCRIPTION.UrlSubscription(props?.loadBalancerDnsName ?? ""),
+    props!.snsTopic.addSubscription(
+      new SUBSCRIPTION.UrlSubscription(webhookUrl, {
+        protocol: SNS.SubscriptionProtocol.HTTP,
+      }),
     );
-
+    
     const notificationLambda = new Lambda.Function(
       this,
       "app-lambda-notification",
@@ -147,15 +149,15 @@ export class CdkStack extends cdk.Stack {
         handler: "index.handler",
         code: Lambda.Code.fromAsset(this.notificationLambdaPatch),
         environment: {
-          ...(isLocal && {
+          ...(props?.isLocal && {
             LOCALSTACK: "true",
           }),
-          TOPIC_ARN: snsTopicNotification.topicArn,
+          TOPIC_ARN: props!.snsTopic.topicArn,
         },
       },
     );
 
-    snsTopicNotification.grantPublish(notificationLambda);
+    props!.snsTopic.grantPublish(notificationLambda);
 
     const eventBusNotification = new Event.EventBus(
       this,

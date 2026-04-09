@@ -13,5 +13,8 @@
   "dependencies": {
     "aws-lambda": "^1.0.7",
     "aws-sdk": "^2.1693.0"
+  },
+  "devDependencies": {
+    "@types/node": "^25.5.2"
   }
 }
