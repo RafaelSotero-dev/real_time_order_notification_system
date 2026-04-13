@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="pt-br">
+
+<head>
+  <meta charset="UTF-8" />
+  <title>CDK</title>
+  <style>
+    body {
+      height: 100vh;
+      width: 100vw;
+      margin: 0;
+      background-color: #f4f4f9;
+      font-family: sans-serif;
+      box-sizing: border-box;
+    }
+
+    main {
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      gap: 0.5rem;
+      height: 100%;
+    }
+
+    button {
+      padding: 15px 30px;
+      font-size: 16px;
+      font-weight: bold;
+      color: white;
+      background-color: #2563eb;
+      border: none;
+      border-radius: 8px;
+      cursor: pointer;
+      transition: background 0.3s;
+    }
+
+    button:hover {
+      background-color: #1d4ed8;
+    }
+
+    button:disabled {
+      background-color: #94a3b8;
+      cursor: not-allowed;
+    }
+
+    #card-container {
+      display: flex;
+      flex-direction: column;
+      justify-content: start;
+      align-items: center;
+      height: fit-content;
+      width: 14rem;
+      border-radius: 0.5rem;
+      border: solid 1px;
+      border-color: #939394;
+      padding: 0.5rem 0.5rem 0.5rem 0.5rem;
+      gap: 0.5rem;
+    }
+
+    .card {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 100%;
+      padding: 0.5rem, 0.5rem;
+      background-color: #d88564;
+      border-radius: 0.5rem;
+    }
+
+    .card p {
+      font-weight: bold;
+      text-transform: uppercase;
+    }
+  </style>
+</head>
+
+<body>
+  <main>
+    </>
+    <button id="orderBtn">Enviar Pedido</button>
+    <div id="card-container">
+    </div>
+
+    <script>
+      const btn = document.getElementById('orderBtn')
+      const cardContainer = document.querySelector('#card-container')
+
+      let createdCardNode = document.createElement("div")
+      let cardContent = document.createElement("p")
+
+      const userId = 1
+
+      createdCardNode.classList.add('card')
+      cardContent.textContent = "Created"
+
+      createdCardNode.appendChild(cardContent)
+
+      btn.addEventListener('click', async () => {
+        btn.disabled = true
+        btn.innerText = 'Enviando...'
+
+        try {
+          const response = await fetch(
+            'https://p5nyetbgxu.execute-api.localhost.localstack.cloud:4566/dev/',
+            {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                Accept: 'application/json',
+              },
+              body: JSON.stringify({ ordered: true, userId }),
+            },
+          )
+
+          if (response.ok) {
+            alert('Requisição enviada com sucesso!')
+            cardContainer.appendChild(createdCardNode)
+          } else {
+            alert('Erro na resposta do servidor.')
+          }
+        } catch (error) {
+          alert('Erro de conexão: ' + error.message)
+        } finally {
+          btn.disabled = false
+          btn.innerText = 'Enviar Pedido'
+        }
+      })
+      try {
+        const eventSource = new EventSource(`http://app-real-time-alb.elb.localhost.localstack.cloud:4566/events/${userId}`)
+
+        eventSource.addEventListener('message', (event) => {
+          const data = JSON.parse(event.data)
+          if (data !== 'heartbeat') {
+            console.log("Atualização recebida: ", data);
+
+            createdCardNode = document.createElement("div")
+            cardContent = document.createElement("p")
+
+            createdCardNode.classList.add('card')
+            cardContent.textContent = data.status;
+
+            createdCardNode.appendChild(cardContent)
+            cardContainer.appendChild(createdCardNode)
+          }
+
+          if (data === 'heartbeat') {
+            console.log("Atualização recebida: ", data);
+          }
+
+        })
+      } catch (error) {
+        console.error('Erro ao conectar ao EventSource:', error)
+      }
+    </script>
+</body>
+
+</html>

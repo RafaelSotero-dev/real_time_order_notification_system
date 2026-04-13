@@ -3,4 +3,4 @@
 ISLOCAL=1 
 
 ## Para configuração do Cors Origin
-FRONTENDURL=""
+FRONTEND_URL_ORIGIN=http://localhost:3000

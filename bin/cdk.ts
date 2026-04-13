@@ -1,12 +1,10 @@
 #!/usr/bin/env node
 import * as dotenv from "dotenv";
 import * as cdk from "aws-cdk-lib/core";
-import { CdkStack } from "../lib/cdk-stack";
+import { MainStack } from "../lib/main-stack";
 import { RealTimeStack } from "../lib/real-time-stack";
 
 dotenv.config();
-
-console.log("ISLOCAL:", process.env.ISLOCAL);
 
 const isLocal = process.env.ISLOCAL === "true" || false;
 
@@ -16,11 +14,10 @@ const realTimeStack = new RealTimeStack(app, "RealTimeStack", {
   isLocal,
 });
 
-const mainStack = new CdkStack(app, "CdkStack", {
+const mainStack = new MainStack(app, "MainStack", {
   isLocal,
   loadBalancerDnsName: realTimeStack.loadBalancerDnsName,
-  snsTopic: realTimeStack.snsTopic
+  snsTopic: realTimeStack.snsTopic,
 });
 
-mainStack.addDependency(realTimeStack)
-
+mainStack.addDependency(realTimeStack);

@@ -10,18 +10,18 @@ import * as SUBSCRIPTION from "aws-cdk-lib/aws-sns-subscriptions";
 import * as cdk from "aws-cdk-lib/core";
 import { Construct } from "constructs";
 
-interface CdkStackProps extends cdk.StackProps {
+interface MainStackProps extends cdk.StackProps {
   loadBalancerDnsName: string;
   isLocal: boolean;
-  snsTopic: SNS.Topic
+  snsTopic: SNS.Topic;
 }
 
-export class CdkStack extends cdk.Stack {
+export class MainStack extends cdk.Stack {
   private ingressLambdaPatch = "src/lambdas/ingress";
   private workerLambdaPatch = "src/lambdas/workers";
   private notificationLambdaPatch = "src/lambdas/notification";
 
-  constructor(scope: Construct, id: string, props?: CdkStackProps) {
+  constructor(scope: Construct, id: string, props?: MainStackProps) {
     super(scope, id, props);
 
     const api = new Apigateway.RestApi(this, "app-apigateway", {
@@ -120,26 +120,12 @@ export class CdkStack extends cdk.Stack {
 
     dynamoTable.grantReadWriteData(workerLambda);
 
-    const webhookUrl = cdk.Fn.join("", [
-      "http://",
-      props?.loadBalancerDnsName || "host.docker.internal:3000",
-      ":4566/webhook",
-    ]);
-
-    console.log("webhookUrl:", webhookUrl);
-
     props!.snsTopic.addSubscription(
       new SUBSCRIPTION.UrlSubscription(
         "http://host.docker.internal:3000/webhook",
       ),
     );
 
-    props!.snsTopic.addSubscription(
-      new SUBSCRIPTION.UrlSubscription(webhookUrl, {
-        protocol: SNS.SubscriptionProtocol.HTTP,
-      }),
-    );
-    
     const notificationLambda = new Lambda.Function(
       this,
       "app-lambda-notification",
